@@ -36,12 +36,9 @@ export const config = {
       pass: env.SMTP_PASS,
     },
   },
-  /**
-   * https://pm2.keymetrics.io/docs/usage/application-declaration/#general
-   * appName is the value assigned to `--name` in PM2
-   * ['api', 'server', 'admin', ...]
-   */
-  target: YAML.parse(fs.readFileSync(PM2_APPS, "utf8")) as Target,
+  target: fs.existsSync(PM2_APPS)
+    ? (YAML.parse(fs.readFileSync(PM2_APPS, "utf8")) ?? {}) as Target
+    : {} as Target,
   processEvent: Boolean(env.PROCESS_EVENT) || true,
   // MJML template
   template: `${dirname}/../views/template.html`,

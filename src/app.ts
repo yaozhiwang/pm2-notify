@@ -15,10 +15,20 @@ import { Packet, Log, QData, AppEvent, ProcessEventPacket } from "./types.js";
 const template = handlebars.compile(fs.readFileSync(config.template, "utf8"));
 const transporter = createTransport(config.smtp, { ...config.mail });
 
-const events = new Set<AppEvent>();
-Object.values(config.target).forEach((app) =>
-  Object.keys(app.events).forEach((e) => events.add(e as AppEvent)),
-);
+const events = new Set<AppEvent>(["log:err"]);
+const patterns = new Map<string, RegExp>();
+for (const [name, app] of Object.entries(config.target)) {
+  for (const [event, rules] of Object.entries(app?.events ?? {})) {
+    events.add(event as AppEvent);
+    for (const pattern of [...(rules?.ignores ?? []), ...(rules?.matches ?? [])]) {
+      try {
+        patterns.set(pattern, new RegExp(pattern));
+      } catch (error) {
+        console.warn(`Ignoring invalid pattern for ${name} ${event}`, error);
+      }
+    }
+  }
+}
 const queues = <Record<AppEvent, QData[]>>{};
 const processEventQueue = <{ event: string; name: string; date: number }[]>[];
 
@@ -98,32 +108,7 @@ async function sendAppEventMail(): Promise<number> {
     const messageCountsByApp: Record<string, number> = {};
 
     for (const data of qdata.splice(0, qdata.length)) {
-      if (!config.target[data.name].events[event]) {
-        continue;
-      }
-
-      if (config.target[data.name].events[event]?.ignores) {
-        const ignore = config.target[data.name].events[event].ignores?.some(
-          (pattern) => new RegExp(pattern).test(data.message),
-        );
-        if (ignore) {
-          console.log(`Drop message from ${data.name}: ${data.message}`);
-          continue;
-        }
-      }
-
-      if (config.target[data.name].events[event]?.matches) {
-        const match = config.target[data.name].events[event].matches?.some(
-          (pattern) => new RegExp(pattern).test(data.message),
-        );
-        if (match) {
-          content[data.name] = content[data.name] || "";
-          content[data.name] += data.message;
-        }
-        continue;
-      }
-      content[data.name] = content[data.name] || "";
-      content[data.name] += data.message;
+      content[data.name] = (content[data.name] || "") + data.message;
 
       totalMessageCount++;
       messageCountsByApp[data.name] = (messageCountsByApp[data.name] || 0) + 1;
@@ -240,7 +225,22 @@ async function sendProcessEventMail(): Promise<number> {
 }
 
 function eventBus(event: AppEvent, packet: Packet): void {
-  if (!(packet.process.name in config.target)) {
+  // PM2 forwards our SMTP errors back to this listener.
+  if (
+    event === 'log:err' &&
+    process.env.pm_id !== undefined &&
+    String(packet.process.pm_id) === process.env.pm_id
+  ) {
+    return;
+  }
+
+  const rules = config.target[packet.process.name]?.events?.[event];
+  if (event !== "log:err" && rules === undefined) {
+    return;
+  }
+
+  const matches = (pattern: string): boolean => patterns.get(pattern)?.test(packet.data) ?? false;
+  if (rules?.ignores?.some(matches) || (rules?.matches && !rules.matches.some(matches))) {
     return;
   }
 

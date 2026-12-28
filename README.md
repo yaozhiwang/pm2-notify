@@ -12,8 +12,8 @@ npm i
 
 - Create a `.env` file
   - Rename the [.env.sample](.env.sample) file to `.env` to fix it.
-- Create a `.apps.yaml` file
-  - Rename the [.apps.yaml.sample](.apps.yaml.sample) file to `.apps.yaml` to fix it.
+- All PM2 processes report stderr by default. Optionally copy
+  [.apps.yaml.sample](.apps.yaml.sample) to `.apps.yaml` to filter logs or enable stdout.
 - See [src/config.ts](src/config.ts) and edit
 
 ## Start

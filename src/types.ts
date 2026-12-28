@@ -10,7 +10,7 @@ export type AppEventConfig = {
 };
 
 export type AppConfig = {
-  events: { [event: string] : LogConfig };
+  events?: Partial<Record<AppEvent, LogConfig | null>>;
 };
 
 export type Target = {
